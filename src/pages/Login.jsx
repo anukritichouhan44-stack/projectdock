@@ -10,57 +10,84 @@ const Login = () => {
   const [error, setError] = useState('');
   
   const navigate = useNavigate();
-  const { login } = useAuth(); // Pull the login function from our global state
+  const { login } = useAuth(); 
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError(''); // Clear previous errors
+    setError('');
 
     try {
-      // 1. Hit the Node.js login API
       const response = await api.post('/auth/login', { email, password });
-      
-      // 2. Save the user and token to global state & localStorage
       login(response.data.user, response.data.token);
-      
-      // 3. Redirect to the protected dashboard
       navigate('/dashboard');
     } catch (err) {
-      // Safely extract the error message from our backend
       setError(err.response?.data?.message || 'Failed to login to server.');
     }
   };
 
   return (
-    <div className="glass-container">
-      <h2>Welcome Back</h2>
+    <div className="login-layout">
       
-      {error && <div className="error-msg">{error}</div>}
-      
-      <form onSubmit={handleSubmit}>
-        <input 
-          type="email" 
-          className="glass-input" 
-          placeholder="Email Address" 
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required 
-        />
-        <input 
-          type="password" 
-          className="glass-input" 
-          placeholder="Password" 
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required 
-        />
-        <button type="submit" className="glass-button">Sign In</button>
-      </form>
-
-      <div className="form-footer">
-        Don't have an account? 
-        <Link to="/register" className="glass-link">Sign Up</Link>
+      {/* --- NEW: The Redmine-style Information Section --- */}
+      <div className="login-hero ">
+      <pre>  <h1>Enterprise Issue<br />Tracking Portal</h1></pre>
+        <p className="hero-subtitle">
+          Streamlining team collaboration, bug tracking, and seamless project management.
+        </p>
+        
+        <div className="stats-grid">
+          <div className="stat-box">
+            <span className="stat-number">12</span>
+            <span className="stat-label">ACTIVE PROJECTS</span>
+          </div>
+          <div className="stat-box">
+            <span className="stat-number">148</span>
+            <span className="stat-label">OPEN ISSUES</span>
+          </div>
+          <div className="stat-box">
+            <span className="stat-number">24</span>
+            <span className="stat-label">TEAM MEMBERS</span>
+          </div>
+          <div className="stat-box">
+            <span className="stat-number">99%</span>
+            <span className="stat-label">RESOLUTION RATE</span>
+          </div>
+        </div>
       </div>
+      {/* ------------------------------------------------ */}
+
+      {/* Your Existing Form Card */}
+      <div className="glass-container">
+        <h2>Sign In</h2>
+        
+        {error && <div className="error-msg">{error}</div>}
+        
+        <form onSubmit={handleSubmit}>
+          <input 
+            type="email" 
+            className="glass-input" 
+            placeholder="Username / Email" 
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required 
+          />
+          <input 
+            type="password" 
+            className="glass-input" 
+            placeholder="Password" 
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required 
+          />
+          <button type="submit" className="glass-button">Sign In</button>
+        </form>
+
+        <div className="form-footer">
+          Don't have an account? 
+          <Link to="/register" className="glass-link">Register as User</Link>
+        </div>
+      </div>
+      
     </div>
   );
 };
