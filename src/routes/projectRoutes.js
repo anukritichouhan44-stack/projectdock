@@ -16,4 +16,10 @@ router.get('/', projectController.getUserProjects);
 // Notice we chain BOTH middlewares: they must be logged in AND an existing member to add someone else
 router.post('/:projectId/members', isProjectMember, projectController.addMemberToProject);
 
+// Import issueRoutes
+const issueRoutes = require('./issueRoutes');
+
+// Forward requests for project-specific issues to the issueRoutes router
+router.use('/:projectId/issues', issueRoutes);
+
 module.exports = router;
