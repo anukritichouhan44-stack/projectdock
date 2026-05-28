@@ -67,8 +67,8 @@ const ProjectDetails = () => {
   const handleTimeSubmit = async (e) => {
     e.preventDefault();
     try {
-      // Hits the standalone issue routes we set up in the Node.js backend
-      await api.post(`/issues/${activeIssueId}/time-logs`, timeData);
+      // Updated to hit the new dedicated time logs route
+      await api.post(`/time-logs/${activeIssueId}`, timeData);
       
       setIsTimeModalOpen(false);
       setTimeData({ hours: '', comments: '' });
