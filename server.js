@@ -5,7 +5,7 @@ const db = require('./src/config/db');
 
 // Import Routes
 const authRoutes = require('./src/routes/authRoutes');
-
+const projectRoutes = require('./src/routes/projectRoutes'); // <-- New import
 const app = express();
 
 app.use(cors()); 
@@ -13,7 +13,7 @@ app.use(express.json());
 
 // Mount Routes
 app.use('/api/auth', authRoutes);
-
+app.use('/api/projects', projectRoutes); // <-- Mount project routes
 // Health Check Route
 app.get('/api/health', (req, res) => {
     res.status(200).json({ message: 'Issue Tracker API is running successfully!' });
