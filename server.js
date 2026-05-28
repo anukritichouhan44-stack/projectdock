@@ -6,7 +6,7 @@ const db = require('./src/config/db');
 // Import Routes
 const authRoutes = require('./src/routes/authRoutes');
 const projectRoutes = require('./src/routes/projectRoutes');
-const timeLogRoutes = require('./src/routes/timeLogRoutes'); // <-- New import
+const timeLogRoutes = require('./src/routes/timeLogRoutes'); 
 const issueRoutes = require('./src/routes/issueRoutes');
 const app = express();
 
@@ -16,10 +16,7 @@ app.use(express.json());
 // Mount Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/projects', projectRoutes);
-app.use('/api/issues', timeLogRoutes); // <-- Mount time log routes under /api/issues
-app.use('/api/auth', authRoutes);
-app.use('/api/projects', projectRoutes);
-
+app.use('/api/time-logs', timeLogRoutes);
 app.use('/api/issues', issueRoutes);
 app.get('/api/health', (req, res) => {
     res.status(200).json({ message: 'Issue Tracker API is running successfully!' });
