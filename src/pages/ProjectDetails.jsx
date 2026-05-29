@@ -28,6 +28,11 @@ const ProjectDetails = () => {
     comments: ''
   });
 
+  // MISSING COMPONENT ADDED: Add Member Modal State
+  const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
+  const [memberData, setMemberData] = useState({ email: '', role: 'Member' });
+  const [memberMsg, setMemberMsg] = useState({ type: '', text: '' });
+
   // Fetch all issues for this project
   const fetchIssues = async () => {
     try {
@@ -81,6 +86,23 @@ const ProjectDetails = () => {
     }
   };
 
+  // MISSING COMPONENT ADDED: Handle Adding a Member
+  const handleAddMember = async (e) => {
+    e.preventDefault();
+    setMemberMsg({ type: '', text: '' });
+    try {
+      const response = await api.post(`/projects/${id}/members`, memberData);
+      setMemberMsg({ type: 'success', text: response.data.message });
+      setTimeout(() => {
+        setIsMemberModalOpen(false);
+        setMemberData({ email: '', role: 'Member' });
+        setMemberMsg({ type: '', text: '' });
+      }, 1500);
+    } catch (err) {
+      setMemberMsg({ type: 'error', text: err.response?.data?.message || 'Error adding member.' });
+    }
+  };
+
   return (
     <div className="app-layout">
       {/* Top Navigation */}
@@ -99,9 +121,20 @@ const ProjectDetails = () => {
             <h1 className="page-title">Issue Tracker</h1>
             <p className="page-subtitle">Manage tasks, bugs, and stories for this project.</p>
           </div>
-          <button className="glass-button header-btn" onClick={() => setIsModalOpen(true)}>
-            + Create Issue
-          </button>
+          
+          {/* MISSING COMPONENT ADDED: Button Layout */}
+          <div style={{ display: 'flex', gap: '12px' }}>
+            <button 
+              className="glass-button header-btn" 
+              style={{ background: 'transparent', border: '1px solid #0ea5e9', color: '#0ea5e9' }} 
+              onClick={() => setIsMemberModalOpen(true)}
+            >
+              + Add Member
+            </button>
+            <button className="glass-button header-btn" onClick={() => setIsModalOpen(true)}>
+              + Create Issue
+            </button>
+          </div>
         </div>
 
         {error && <div className="error-msg">{error}</div>}
@@ -242,6 +275,50 @@ const ProjectDetails = () => {
           </div>
         </div>
       )}
+
+      {/* MISSING COMPONENT ADDED: ADD MEMBER MODAL */}
+      {isMemberModalOpen && (
+        <div className="modal-overlay" onClick={() => setIsMemberModalOpen(false)}>
+          <div className="glass-container modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '400px' }}>
+            <h2 style={{ color: '#0369a1', textAlign: 'left', marginBottom: '1.5rem' }}>Add Team Member</h2>
+            
+            {memberMsg.text && (
+              <div className="error-msg" style={{ background: memberMsg.type === 'success' ? '#dcfce7' : '#fee2e2', color: memberMsg.type === 'success' ? '#166534' : '#b91c1c', borderLeftColor: memberMsg.type === 'success' ? '#22c55e' : '#ef4444' }}>
+                {memberMsg.text}
+              </div>
+            )}
+
+            <form onSubmit={handleAddMember}>
+              <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', color: '#64748b', fontWeight: '600' }}>User Email Address</label>
+              <input 
+                type="email" 
+                className="glass-input" 
+                placeholder="name@enterprise.com" 
+                required 
+                value={memberData.email} 
+                onChange={(e) => setMemberData({ ...memberData, email: e.target.value })} 
+              />
+              
+              <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', color: '#64748b', fontWeight: '600' }}>Project Role</label>
+              <select 
+                className="glass-input" 
+                value={memberData.role} 
+                onChange={(e) => setMemberData({ ...memberData, role: e.target.value })}
+              >
+                <option value="Member">Member</option>
+                <option value="Admin">Admin</option>
+                <option value="Viewer">Viewer</option>
+              </select>
+
+              <div className="modal-actions">
+                <button type="button" className="cancel-btn" onClick={() => setIsMemberModalOpen(false)}>Cancel</button>
+                <button type="submit" className="glass-button" style={{ marginTop: 0, width: 'auto', padding: '12px 24px' }}>Invite User</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };
