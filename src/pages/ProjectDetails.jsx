@@ -89,6 +89,36 @@ const ProjectDetails = () => {
     }
   };
 
+  const handleStatusChange = async (issueId, newStatusId) => {
+    try {
+      await api.put(`/issues/${issueId}`, { status_id: newStatusId });
+      fetchData(); 
+    } catch (err) {
+      alert(err.response?.data?.message || 'Error updating status');
+    }
+  };
+
+  const handleDeleteIssue = async (issueId) => {
+    if (!window.confirm("Are you sure you want to permanently delete this issue?")) return;
+    
+    try {
+      await api.delete(`/issues/${issueId}`);
+      fetchData(); 
+    } catch (err) {
+      alert(err.response?.data?.message || 'Error deleting issue');
+    }
+  };
+
+  const getStatusId = (statusName) => {
+    switch(statusName) {
+      case 'New': return '1';
+      case 'In Progress': return '2';
+      case 'In Review': return '3';
+      case 'Completed': return '4';
+      default: return '1';
+    }
+  };
+
   return (
     <div className="app-layout">
       <nav className="top-nav">
@@ -144,27 +174,54 @@ const ProjectDetails = () => {
               <div key={issue.id} className="enterprise-card" style={{ display: 'flex', flexDirection: 'column' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                    <h3 style={{ marginBottom: '8px', color: '#0f172a' }}>{issue.subject}</h3>
-                   <span style={{ fontSize: '0.8rem', color: '#64748b', background: '#f1f5f9', padding: '2px 8px', borderRadius: '12px', fontWeight: '600', whiteSpace: 'nowrap' }}>
-                     ⏱️ {issue.total_logged_hours || 0}h
-                   </span>
+                   
+                   <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                     <span style={{ fontSize: '0.8rem', color: '#64748b', background: '#f1f5f9', padding: '2px 8px', borderRadius: '12px', fontWeight: '600', whiteSpace: 'nowrap' }}>
+                       ⏱️ {issue.total_logged_hours || 0}h
+                     </span>
+                     
+                     <button 
+                        onClick={() => handleDeleteIssue(issue.id)}
+                        style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '1.1rem', padding: '0' }}
+                        title="Delete Issue"
+                     >
+                       🗑️
+                     </button>
+                   </div>
                 </div>
                 
                 <p style={{ marginBottom: '16px', color: '#64748b', fontSize: '0.95rem', flexGrow: 1 }}>
                   {issue.description || 'No description provided.'}
                 </p>
                 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #e2e8f0', paddingTop: '12px', marginTop: 'auto' }}>
-                  <div className="badge-row" style={{ borderTop: 'none', padding: 0 }}>
-                    <span className="issue-badge tracker-badge">{issue.tracker}</span>
-                    <span className="issue-badge status-badge">{issue.status}</span>
-                    <span className={`issue-badge priority-${issue.priority.toLowerCase()}`}>
+                {/* UI FIX: Explicit flexbox layout for the footer to prevent wrapping issues */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', borderTop: '1px solid #e2e8f0', paddingTop: '12px', marginTop: 'auto', gap: '8px' }}>
+                  
+                  {/* Left Side: Badges Container */}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                    <span className="issue-badge tracker-badge" style={{ margin: 0 }}>{issue.tracker}</span>
+                    
+                    <select 
+                      className="issue-badge status-badge"
+                      style={{ cursor: 'pointer', outline: 'none', appearance: 'auto', margin: 0, paddingRight: '16px', border: 'none' }}
+                      value={getStatusId(issue.status)}
+                      onChange={(e) => handleStatusChange(issue.id, e.target.value)}
+                    >
+                      <option value="1">New</option>
+                      <option value="2">In Progress</option>
+                      <option value="3">In Review</option>
+                      <option value="4">Completed</option>
+                    </select>
+
+                    <span className={`issue-badge priority-${issue.priority.toLowerCase()}`} style={{ margin: 0 }}>
                       {issue.priority}
                     </span>
                   </div>
                   
+                  {/* Right Side: Log Time Button */}
                   <button 
                     onClick={() => openTimeModal(issue.id)}
-                    style={{ background: 'none', border: 'none', color: '#0ea5e9', fontSize: '0.9rem', fontWeight: '600', cursor: 'pointer' }}
+                    style={{ background: 'none', border: 'none', color: '#0ea5e9', fontSize: '0.9rem', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap', paddingBottom: '2px' }}
                     onMouseOver={(e) => e.target.style.textDecoration = 'underline'}
                     onMouseOut={(e) => e.target.style.textDecoration = 'none'}
                   >
@@ -196,6 +253,7 @@ const ProjectDetails = () => {
                   <option value="1">New</option>
                   <option value="2">In Progress</option>
                   <option value="3">In Review</option>
+                  <option value="4">Completed</option>
                 </select>
                 <select className="glass-input" value={formData.priority} onChange={(e) => setFormData({ ...formData, priority: e.target.value })} required>
                   <option value="" disabled>Priority Level</option>
@@ -259,7 +317,6 @@ const ProjectDetails = () => {
           </div>
         </div>
       )}
-
     </div>
   );
 };
