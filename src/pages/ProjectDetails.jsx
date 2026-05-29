@@ -5,14 +5,17 @@ import api from '../api/axios';
 
 const ProjectDetails = () => {
   const { id } = useParams();
+  const [project, setProject] = useState(null); 
   const [issues, setIssues] = useState([]);
   const [members, setMembers] = useState([]); 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   
   const [isModalOpen, setIsModalOpen] = useState(false);
+  
+  // FIXED: Added assignee_id to state
   const [formData, setFormData] = useState({
-    subject: '', description: '', tracker_id: '', status_id: '', priority: '', estimated_time: ''
+    subject: '', description: '', tracker_id: '', status_id: '', priority: '', estimated_time: '', parent_task_id: '', due_date: '', assignee_id: ''
   });
 
   const [isTimeModalOpen, setIsTimeModalOpen] = useState(false);
@@ -25,12 +28,17 @@ const ProjectDetails = () => {
 
   const fetchData = async () => {
     try {
-      const [issuesRes, membersRes] = await Promise.all([
+      const [issuesRes, membersRes, projectRes] = await Promise.all([
         api.get(`/projects/${id}/issues`),
-        api.get(`/projects/${id}/members`) 
+        api.get(`/projects/${id}/members`),
+        api.get(`/projects/${id}`).catch(() => ({ data: {} })) 
       ]);
-      setIssues(issuesRes.data.issues);
-      setMembers(membersRes.data.members);
+      setIssues(issuesRes.data.issues || []);
+      setMembers(membersRes.data.members || []);
+      
+      if (projectRes.data.project) setProject(projectRes.data.project);
+      else if (projectRes.data.id) setProject(projectRes.data);
+      
       setLoading(false);
     } catch (err) {
       setError('Failed to load project data. Are you a member of this project?');
@@ -42,12 +50,27 @@ const ProjectDetails = () => {
     fetchData();
   }, [id]);
 
+  const formatDate = (dateString) => {
+    if (!dateString) return 'N/A';
+    const date = new Date(dateString);
+    if (isNaN(date)) return 'N/A';
+    return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  };
+
+  // HELPER: Matches the assignee_id from the database to the actual username in the members array
+  const getAssigneeName = (assigneeId) => {
+    if (!assigneeId) return 'Unassigned';
+    const member = members.find(m => m.id === assigneeId);
+    return member ? member.username : `User #${assigneeId}`;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
       await api.post(`/projects/${id}/issues`, formData);
       setIsModalOpen(false);
-      setFormData({ subject: '', description: '', tracker_id: '', status_id: '', priority: '', estimated_time: '' });
+      // FIXED: Added assignee_id reset
+      setFormData({ subject: '', description: '', tracker_id: '', status_id: '', priority: '', estimated_time: '', parent_task_id: '', due_date: '', assignee_id: '' });
       fetchData(); 
     } catch (err) {
       alert(err.response?.data?.message || 'Error creating issue');
@@ -100,7 +123,6 @@ const ProjectDetails = () => {
 
   const handleDeleteIssue = async (issueId) => {
     if (!window.confirm("Are you sure you want to permanently delete this issue?")) return;
-    
     try {
       await api.delete(`/issues/${issueId}`);
       fetchData(); 
@@ -133,7 +155,13 @@ const ProjectDetails = () => {
         <div className="page-header">
           <div>
             <h1 className="page-title">Issue Tracker</h1>
-            <p className="page-subtitle" style={{ marginBottom: '12px' }}>Manage tasks, bugs, and stories for this project.</p>
+            <p className="page-subtitle" style={{ marginBottom: '8px' }}>Manage tasks, bugs, and stories for this project.</p>
+            
+            {project && (
+              <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '12px' }}>
+                Created: {formatDate(project.created_at || project.created_on)} | Updated: {formatDate(project.updated_at || project.updated_on || project.created_at || project.created_on)}
+              </div>
+            )}
             
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={{ color: '#94a3b8', fontSize: '0.85rem', fontWeight: '600', textTransform: 'uppercase' }}>Team:</span>
@@ -179,7 +207,6 @@ const ProjectDetails = () => {
                      <span style={{ fontSize: '0.8rem', color: '#64748b', background: '#f1f5f9', padding: '2px 8px', borderRadius: '12px', fontWeight: '600', whiteSpace: 'nowrap' }}>
                        ⏱️ {issue.total_logged_hours || 0}h
                      </span>
-                     
                      <button 
                         onClick={() => handleDeleteIssue(issue.id)}
                         style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '1.1rem', padding: '0' }}
@@ -190,14 +217,23 @@ const ProjectDetails = () => {
                    </div>
                 </div>
                 
-                <p style={{ marginBottom: '16px', color: '#64748b', fontSize: '0.95rem', flexGrow: 1 }}>
+                <p style={{ marginBottom: '12px', color: '#64748b', fontSize: '0.95rem' }}>
                   {issue.description || 'No description provided.'}
                 </p>
-                
-                {/* UI FIX: Explicit flexbox layout for the footer to prevent wrapping issues */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', borderTop: '1px solid #e2e8f0', paddingTop: '12px', marginTop: 'auto', gap: '8px' }}>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', background: '#f8fafc', padding: '10px', borderRadius: '8px', marginBottom: '16px', fontSize: '0.8rem', color: '#64748b' }}>
+                  <div><strong style={{ color: '#475569' }}>Creator:</strong> {issue.creator}</div>
                   
-                  {/* Left Side: Badges Container */}
+                  {/* UPDATED: Now displays the actual username using the helper function */}
+                  <div><strong style={{ color: '#475569' }}>Assignee:</strong> {getAssigneeName(issue.assignee_id)}</div>
+                  
+                  <div><strong style={{ color: '#475569' }}>Parent Task:</strong> {issue.parent_task_id ? `#${issue.parent_task_id}` : 'None'}</div>
+                  <div><strong style={{ color: '#475569' }}>Due Date:</strong> {formatDate(issue.due_date)}</div>
+                  <div><strong style={{ color: '#475569' }}>Created:</strong> {formatDate(issue.created_on)}</div>
+                  <div><strong style={{ color: '#475569' }}>Updated:</strong> {formatDate(issue.updated_on || issue.created_on)}</div>
+                </div>
+                
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', borderTop: '1px solid #e2e8f0', paddingTop: '12px', marginTop: 'auto', gap: '8px' }}>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
                     <span className="issue-badge tracker-badge" style={{ margin: 0 }}>{issue.tracker}</span>
                     
@@ -218,7 +254,6 @@ const ProjectDetails = () => {
                     </span>
                   </div>
                   
-                  {/* Right Side: Log Time Button */}
                   <button 
                     onClick={() => openTimeModal(issue.id)}
                     style={{ background: 'none', border: 'none', color: '#0ea5e9', fontSize: '0.9rem', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap', paddingBottom: '2px' }}
@@ -241,6 +276,7 @@ const ProjectDetails = () => {
             <form onSubmit={handleSubmit}>
               <input type="text" className="glass-input" placeholder="Issue Subject" required value={formData.subject} onChange={(e) => setFormData({ ...formData, subject: e.target.value })} />
               <textarea className="glass-input" placeholder="Description (Optional)" rows="3" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} />
+              
               <div className="form-grid">
                 <select className="glass-input" value={formData.tracker_id} onChange={(e) => setFormData({ ...formData, tracker_id: e.target.value })} required>
                   <option value="" disabled>Tracker Type</option>
@@ -263,7 +299,27 @@ const ProjectDetails = () => {
                   <option value="Urgent">Urgent Priority</option>
                 </select>
                 <input type="number" className="glass-input" placeholder="Est. Hours (e.g. 4.5)" step="0.1" min="0" value={formData.estimated_time} onChange={(e) => setFormData({ ...formData, estimated_time: e.target.value })} />
+                
+                <input type="number" className="glass-input" placeholder="Parent Task ID (Optional)" min="1" value={formData.parent_task_id} onChange={(e) => setFormData({ ...formData, parent_task_id: e.target.value })} />
+                <input type="date" className="glass-input" value={formData.due_date} onChange={(e) => setFormData({ ...formData, due_date: e.target.value })} style={{ color: formData.due_date ? 'inherit' : '#94a3b8' }} title="Due Date (Optional)" />
+                
+                {/* NEW: Assignee Dropdown */}
+                <select 
+                  className="glass-input" 
+                  value={formData.assignee_id} 
+                  onChange={(e) => setFormData({ ...formData, assignee_id: e.target.value })}
+                  style={{ gridColumn: 'span 2' }} // Stretches across the grid for a clean look
+                >
+                  <option value="">Assign To (Unassigned)</option>
+                  {members.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.username} ({member.role})
+                    </option>
+                  ))}
+                </select>
+                
               </div>
+              
               <div className="modal-actions">
                 <button type="button" className="cancel-btn" onClick={() => setIsModalOpen(false)}>Cancel</button>
                 <button type="submit" className="glass-button" style={{ marginTop: 0, width: 'auto', padding: '12px 24px' }}>Create Issue</button>
