@@ -6,87 +6,72 @@ import api from '../api/axios';
 const ProjectDetails = () => {
   const { id } = useParams();
   const [issues, setIssues] = useState([]);
+  const [members, setMembers] = useState([]); 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   
-  // New Issue Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({
-    subject: '', 
-    description: '', 
-    tracker_id: '', 
-    status_id: '', 
-    priority: '', 
-    estimated_time: ''
+    subject: '', description: '', tracker_id: '', status_id: '', priority: '', estimated_time: ''
   });
 
-  // Time Logging Modal State
   const [isTimeModalOpen, setIsTimeModalOpen] = useState(false);
   const [activeIssueId, setActiveIssueId] = useState(null);
-  const [timeData, setTimeData] = useState({
-    hours: '',
-    comments: ''
-  });
+  const [timeData, setTimeData] = useState({ hours: '', comments: '' });
 
-  // MISSING COMPONENT ADDED: Add Member Modal State
   const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
   const [memberData, setMemberData] = useState({ email: '', role: 'Member' });
   const [memberMsg, setMemberMsg] = useState({ type: '', text: '' });
 
-  // Fetch all issues for this project
-  const fetchIssues = async () => {
+  const fetchData = async () => {
     try {
-      const response = await api.get(`/projects/${id}/issues`);
-      setIssues(response.data.issues);
+      const [issuesRes, membersRes] = await Promise.all([
+        api.get(`/projects/${id}/issues`),
+        api.get(`/projects/${id}/members`) 
+      ]);
+      setIssues(issuesRes.data.issues);
+      setMembers(membersRes.data.members);
       setLoading(false);
     } catch (err) {
-      setError('Failed to load issues. Are you a member of this project?');
+      setError('Failed to load project data. Are you a member of this project?');
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchIssues();
+    fetchData();
   }, [id]);
 
-  // Handle Creating a New Issue
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
       await api.post(`/projects/${id}/issues`, formData);
       setIsModalOpen(false);
       setFormData({ subject: '', description: '', tracker_id: '', status_id: '', priority: '', estimated_time: '' });
-      fetchIssues();
+      fetchData(); 
     } catch (err) {
       alert(err.response?.data?.message || 'Error creating issue');
     }
   };
 
-  // Handle Opening the Time Log Modal
   const openTimeModal = (issueId) => {
     setActiveIssueId(issueId);
     setIsTimeModalOpen(true);
   };
 
-  // Handle Submitting a Time Log
   const handleTimeSubmit = async (e) => {
     e.preventDefault();
     try {
-      // Updated to hit the new dedicated time logs route
       await api.post(`/time-logs/${activeIssueId}`, timeData);
-      
       setIsTimeModalOpen(false);
       setTimeData({ hours: '', comments: '' });
       setActiveIssueId(null);
-      
-      // Optional: Show a success alert (or you can rely on a toast notification later)
-      alert('Time logged successfully!');
+      fetchData(); 
     } catch (err) {
-      alert(err.response?.data?.message || 'Error logging time. Check your connection.');
+      alert(err.response?.data?.message || 'Error logging time.');
     }
   };
 
-  // MISSING COMPONENT ADDED: Handle Adding a Member
   const handleAddMember = async (e) => {
     e.preventDefault();
     setMemberMsg({ type: '', text: '' });
@@ -97,6 +82,7 @@ const ProjectDetails = () => {
         setIsMemberModalOpen(false);
         setMemberData({ email: '', role: 'Member' });
         setMemberMsg({ type: '', text: '' });
+        fetchData(); 
       }, 1500);
     } catch (err) {
       setMemberMsg({ type: 'error', text: err.response?.data?.message || 'Error adding member.' });
@@ -105,7 +91,6 @@ const ProjectDetails = () => {
 
   return (
     <div className="app-layout">
-      {/* Top Navigation */}
       <nav className="top-nav">
         <div className="nav-brand">
           <Link to="/dashboard" style={{ color: '#ffffff', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -114,21 +99,31 @@ const ProjectDetails = () => {
         </div>
       </nav>
 
-      {/* Main Board Content */}
       <div className="main-content">
         <div className="page-header">
           <div>
             <h1 className="page-title">Issue Tracker</h1>
-            <p className="page-subtitle">Manage tasks, bugs, and stories for this project.</p>
+            <p className="page-subtitle" style={{ marginBottom: '12px' }}>Manage tasks, bugs, and stories for this project.</p>
+            
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ color: '#94a3b8', fontSize: '0.85rem', fontWeight: '600', textTransform: 'uppercase' }}>Team:</span>
+              {members.length === 0 ? (
+                <span style={{ color: '#64748b', fontSize: '0.9rem' }}>No members yet.</span>
+              ) : (
+                members.map(member => (
+                  <div key={member.id} style={{ background: 'rgba(15, 23, 42, 0.6)', border: '1px solid rgba(255, 255, 255, 0.1)', padding: '4px 10px', borderRadius: '20px', color: '#e2e8f0', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <div style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#0ea5e9', display: 'flex', justifyContent: 'center', alignItems: 'center', fontSize: '10px', fontWeight: 'bold', color: '#fff' }}>
+                      {member.username.charAt(0).toUpperCase()}
+                    </div>
+                    {member.username} <span style={{ color: '#94a3b8', fontSize: '0.75rem' }}>({member.role})</span>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
           
-          {/* MISSING COMPONENT ADDED: Button Layout */}
-          <div style={{ display: 'flex', gap: '12px' }}>
-            <button 
-              className="glass-button header-btn" 
-              style={{ background: 'transparent', border: '1px solid #0ea5e9', color: '#0ea5e9' }} 
-              onClick={() => setIsMemberModalOpen(true)}
-            >
+          <div style={{ display: 'flex', gap: '12px', height: 'fit-content' }}>
+            <button className="glass-button header-btn" style={{ background: 'transparent', border: '1px solid #0ea5e9', color: '#0ea5e9' }} onClick={() => setIsMemberModalOpen(true)}>
               + Add Member
             </button>
             <button className="glass-button header-btn" onClick={() => setIsModalOpen(true)}>
@@ -140,19 +135,24 @@ const ProjectDetails = () => {
         {error && <div className="error-msg">{error}</div>}
 
         {loading ? (
-          <div className="loading-text">Loading issues...</div>
+          <div className="loading-text">Loading workspace...</div>
         ) : (
           <div className="card-grid">
             {issues.length === 0 && <p className="loading-text">No issues found on this board. Create one to get started!</p>}
             
             {issues.map((issue) => (
               <div key={issue.id} className="enterprise-card" style={{ display: 'flex', flexDirection: 'column' }}>
-                <h3 style={{ marginBottom: '8px', color: '#0f172a' }}>{issue.subject}</h3>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                   <h3 style={{ marginBottom: '8px', color: '#0f172a' }}>{issue.subject}</h3>
+                   <span style={{ fontSize: '0.8rem', color: '#64748b', background: '#f1f5f9', padding: '2px 8px', borderRadius: '12px', fontWeight: '600', whiteSpace: 'nowrap' }}>
+                     ⏱️ {issue.total_logged_hours || 0}h
+                   </span>
+                </div>
+                
                 <p style={{ marginBottom: '16px', color: '#64748b', fontSize: '0.95rem', flexGrow: 1 }}>
                   {issue.description || 'No description provided.'}
                 </p>
                 
-                {/* Card Footer: Badges & Actions */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #e2e8f0', paddingTop: '12px', marginTop: 'auto' }}>
                   <div className="badge-row" style={{ borderTop: 'none', padding: 0 }}>
                     <span className="issue-badge tracker-badge">{issue.tracker}</span>
@@ -177,23 +177,13 @@ const ProjectDetails = () => {
         )}
       </div>
 
-      {/* NEW ISSUE MODAL */}
       {isModalOpen && (
         <div className="modal-overlay" onClick={() => setIsModalOpen(false)}>
           <div className="glass-container modal-content" onClick={(e) => e.stopPropagation()}>
             <h2 style={{ color: '#0369a1', textAlign: 'left', marginBottom: '1.5rem' }}>Log New Issue</h2>
             <form onSubmit={handleSubmit}>
-              
-              <input 
-                type="text" name="subject" className="glass-input" placeholder="Issue Subject" required 
-                value={formData.subject} onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
-              />
-              
-              <textarea 
-                name="description" className="glass-input" placeholder="Description (Optional)" rows="3"
-                value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              />
-              
+              <input type="text" className="glass-input" placeholder="Issue Subject" required value={formData.subject} onChange={(e) => setFormData({ ...formData, subject: e.target.value })} />
+              <textarea className="glass-input" placeholder="Description (Optional)" rows="3" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} />
               <div className="form-grid">
                 <select className="glass-input" value={formData.tracker_id} onChange={(e) => setFormData({ ...formData, tracker_id: e.target.value })} required>
                   <option value="" disabled>Tracker Type</option>
@@ -201,14 +191,12 @@ const ProjectDetails = () => {
                   <option value="2">Story</option>
                   <option value="3">Task</option>
                 </select>
-                
                 <select className="glass-input" value={formData.status_id} onChange={(e) => setFormData({ ...formData, status_id: e.target.value })} required>
                   <option value="" disabled>Issue Status</option>
                   <option value="1">New</option>
                   <option value="2">In Progress</option>
                   <option value="3">In Review</option>
                 </select>
-
                 <select className="glass-input" value={formData.priority} onChange={(e) => setFormData({ ...formData, priority: e.target.value })} required>
                   <option value="" disabled>Priority Level</option>
                   <option value="Low">Low Priority</option>
@@ -216,100 +204,53 @@ const ProjectDetails = () => {
                   <option value="High">High Priority</option>
                   <option value="Urgent">Urgent Priority</option>
                 </select>
-
-                <input 
-                  type="number" className="glass-input" placeholder="Est. Hours (e.g. 4.5)" step="0.1" min="0"
-                  value={formData.estimated_time} onChange={(e) => setFormData({ ...formData, estimated_time: e.target.value })}
-                />
+                <input type="number" className="glass-input" placeholder="Est. Hours (e.g. 4.5)" step="0.1" min="0" value={formData.estimated_time} onChange={(e) => setFormData({ ...formData, estimated_time: e.target.value })} />
               </div>
-              
               <div className="modal-actions">
                 <button type="button" className="cancel-btn" onClick={() => setIsModalOpen(false)}>Cancel</button>
                 <button type="submit" className="glass-button" style={{ marginTop: 0, width: 'auto', padding: '12px 24px' }}>Create Issue</button>
               </div>
-              
             </form>
           </div>
         </div>
       )}
 
-      {/* TIME LOGGING MODAL */}
       {isTimeModalOpen && (
         <div className="modal-overlay" onClick={() => setIsTimeModalOpen(false)}>
           <div className="glass-container modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '400px' }}>
             <h2 style={{ color: '#0369a1', textAlign: 'left', marginBottom: '1.5rem' }}>Log Work Time</h2>
             <form onSubmit={handleTimeSubmit}>
-              
-              <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', color: '#64748b', fontWeight: '600' }}>
-                Hours Spent
-              </label>
-              <input 
-                type="number" 
-                className="glass-input" 
-                placeholder="e.g. 2.5" 
-                step="0.1" 
-                min="0.1" 
-                required 
-                value={timeData.hours} 
-                onChange={(e) => setTimeData({ ...timeData, hours: e.target.value })}
-              />
-              
-              <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', color: '#64748b', fontWeight: '600' }}>
-                Work Comments
-              </label>
-              <textarea 
-                className="glass-input" 
-                placeholder="What did you accomplish during this time?" 
-                rows="4"
-                required
-                value={timeData.comments} 
-                onChange={(e) => setTimeData({ ...timeData, comments: e.target.value })}
-              />
-              
+              <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', color: '#64748b', fontWeight: '600' }}>Hours Spent</label>
+              <input type="number" className="glass-input" placeholder="e.g. 2.5" step="0.1" min="0.1" required value={timeData.hours} onChange={(e) => setTimeData({ ...timeData, hours: e.target.value })} />
+              <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', color: '#64748b', fontWeight: '600' }}>Work Comments</label>
+              <textarea className="glass-input" placeholder="What did you accomplish during this time?" rows="4" required value={timeData.comments} onChange={(e) => setTimeData({ ...timeData, comments: e.target.value })} />
               <div className="modal-actions">
                 <button type="button" className="cancel-btn" onClick={() => setIsTimeModalOpen(false)}>Cancel</button>
                 <button type="submit" className="glass-button" style={{ marginTop: 0, width: 'auto', padding: '12px 24px' }}>Save Time</button>
               </div>
-              
             </form>
           </div>
         </div>
       )}
 
-      {/* MISSING COMPONENT ADDED: ADD MEMBER MODAL */}
       {isMemberModalOpen && (
         <div className="modal-overlay" onClick={() => setIsMemberModalOpen(false)}>
           <div className="glass-container modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '400px' }}>
             <h2 style={{ color: '#0369a1', textAlign: 'left', marginBottom: '1.5rem' }}>Add Team Member</h2>
-            
             {memberMsg.text && (
               <div className="error-msg" style={{ background: memberMsg.type === 'success' ? '#dcfce7' : '#fee2e2', color: memberMsg.type === 'success' ? '#166534' : '#b91c1c', borderLeftColor: memberMsg.type === 'success' ? '#22c55e' : '#ef4444' }}>
                 {memberMsg.text}
               </div>
             )}
-
             <form onSubmit={handleAddMember}>
               <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', color: '#64748b', fontWeight: '600' }}>User Email Address</label>
-              <input 
-                type="email" 
-                className="glass-input" 
-                placeholder="name@enterprise.com" 
-                required 
-                value={memberData.email} 
-                onChange={(e) => setMemberData({ ...memberData, email: e.target.value })} 
-              />
-              
+              <input type="email" className="glass-input" placeholder="name@enterprise.com" required value={memberData.email} onChange={(e) => setMemberData({ ...memberData, email: e.target.value })} />
               <label style={{ display: 'block', marginBottom: '8px', fontSize: '0.9rem', color: '#64748b', fontWeight: '600' }}>Project Role</label>
-              <select 
-                className="glass-input" 
-                value={memberData.role} 
-                onChange={(e) => setMemberData({ ...memberData, role: e.target.value })}
-              >
+              <select className="glass-input" value={memberData.role} onChange={(e) => setMemberData({ ...memberData, role: e.target.value })}>
                 <option value="Member">Member</option>
                 <option value="Admin">Admin</option>
                 <option value="Viewer">Viewer</option>
               </select>
-
               <div className="modal-actions">
                 <button type="button" className="cancel-btn" onClick={() => setIsMemberModalOpen(false)}>Cancel</button>
                 <button type="submit" className="glass-button" style={{ marginTop: 0, width: 'auto', padding: '12px 24px' }}>Invite User</button>
