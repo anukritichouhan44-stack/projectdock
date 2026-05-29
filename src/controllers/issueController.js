@@ -1,73 +1,46 @@
 const db = require('../config/db');
 
 // --- Helper Functions ---
-
-// 1. Validation Helper
 const validateIssueFields = (priority, dueDate, estimatedTime) => {
   const validPriorities = ['Low', 'Normal', 'High', 'Urgent'];
-  
-  if (priority && !validPriorities.includes(priority)) {
-    return 'Invalid priority. Must be Low, Normal, High, or Urgent.';
-  }
-  
-  if (dueDate && isNaN(Date.parse(dueDate))) {
-    return 'Invalid due date format. Use YYYY-MM-DD.';
-  }
-
-  if (estimatedTime && (isNaN(estimatedTime) || estimatedTime < 0)) {
-    return 'Estimated time must be a positive number.';
-  }
-
+  if (priority && !validPriorities.includes(priority)) return 'Invalid priority. Must be Low, Normal, High, or Urgent.';
+  if (dueDate && isNaN(Date.parse(dueDate))) return 'Invalid due date format. Use YYYY-MM-DD.';
+  if (estimatedTime && (isNaN(estimatedTime) || estimatedTime < 0)) return 'Estimated time must be a positive number.';
   return null;
 };
 
-// 2. Access Check Helper
 const verifyIssueAccess = async (issueId, userId) => {
   const [issues] = await db.execute('SELECT project_id FROM Issues WHERE id = ?', [issueId]);
   if (issues.length === 0) return { error: 'Issue not found', status: 404 };
-  
   const projectId = issues[0].project_id;
-  
-  const [members] = await db.execute(
-    'SELECT * FROM Project_Members WHERE user_id = ? AND project_id = ?', 
-    [userId, projectId]
-  );
-  
+  const [members] = await db.execute('SELECT * FROM Project_Members WHERE user_id = ? AND project_id = ?', [userId, projectId]);
   if (members.length === 0) return { error: 'Forbidden. Not a project member.', status: 403 };
-  
   return { success: true, projectId };
 };
 
 // --- CRUD Operations ---
-
-// @route   POST /api/projects/:projectId/issues
-// @desc    Create a new issue
 exports.createIssue = async (req, res) => {
   try {
     const { projectId } = req.params;
     const userId = req.user.id;
     
-    // 1. Grab the raw data from the React frontend
-    let { 
-      subject, description, status_id, tracker_id, 
-      priority, parent_task_id, estimated_time, due_date 
-    } = req.body;
+    // FIXED: Added assignee_id here
+    let { subject, description, status_id, tracker_id, priority, parent_task_id, estimated_time, due_date, assignee_id } = req.body;
 
-    // 2. DATA SANITIZER: Convert empty React strings to database-friendly 'null'
     description = description || null;
     estimated_time = estimated_time || null;
     due_date = due_date || null;
     parent_task_id = parent_task_id || null;
+    assignee_id = assignee_id || null; // Convert empty React string to database null
     priority = priority || 'Normal';
 
-    // 3. Validation Check
     const validationError = validateIssueFields(priority, due_date, estimated_time);
     if (validationError) return res.status(400).json({ message: validationError });
 
-    // 4. Execute Query 
+    // FIXED: Added assignee_id to the INSERT statement
     const [result] = await db.execute(
-      `INSERT INTO Issues (project_id, creator_id, subject, description, status_id, tracker_id, priority, parent_task_id, estimated_time, due_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [projectId, userId, subject, description, status_id, tracker_id, priority, parent_task_id, estimated_time, due_date]
+      `INSERT INTO Issues (project_id, creator_id, subject, description, status_id, tracker_id, priority, parent_task_id, estimated_time, due_date, assignee_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [projectId, userId, subject, description, status_id, tracker_id, priority, parent_task_id, estimated_time, due_date, assignee_id]
     );
 
     res.status(201).json({ message: 'Issue created successfully', issueId: result.insertId });
@@ -77,15 +50,13 @@ exports.createIssue = async (req, res) => {
   }
 };
 
-// @route   GET /api/projects/:projectId/issues
-// @desc    Get all issues for a specific project
 exports.getProjectIssues = async (req, res) => {
   try {
     const { projectId } = req.params;
 
     const query = `
       SELECT 
-          i.id, i.subject, i.description, i.priority, i.due_date, i.estimated_time, 
+          i.*, 
           s.name AS status, t.name AS tracker, u.username AS creator,
           COALESCE(SUM(tl.hours), 0) AS total_logged_hours
       FROM Issues i
@@ -106,16 +77,13 @@ exports.getProjectIssues = async (req, res) => {
   }
 };
 
-// @route   PUT /api/issues/:id
-// @desc    Update a specific issue
 exports.updateIssue = async (req, res) => {
   try {
     const issueId = req.params.id;
     const userId = req.user.id;
-    const { 
-      subject, description, status_id, tracker_id, 
-      priority, parent_task_id, estimated_time, due_date 
-    } = req.body;
+    
+    // FIXED: Added assignee_id here
+    const { subject, description, status_id, tracker_id, priority, parent_task_id, estimated_time, due_date, assignee_id } = req.body;
 
     const access = await verifyIssueAccess(issueId, userId);
     if (access.error) return res.status(access.status).json({ message: access.error });
@@ -134,6 +102,7 @@ exports.updateIssue = async (req, res) => {
     if (parent_task_id !== undefined) { updates.push('parent_task_id = ?'); values.push(parent_task_id); }
     if (estimated_time !== undefined) { updates.push('estimated_time = ?'); values.push(estimated_time); }
     if (due_date !== undefined) { updates.push('due_date = ?'); values.push(due_date); }
+    if (assignee_id !== undefined) { updates.push('assignee_id = ?'); values.push(assignee_id || null); } // Allow un-assigning
 
     if (updates.length === 0) return res.status(400).json({ message: 'No fields provided to update' });
     values.push(issueId); 
@@ -146,8 +115,6 @@ exports.updateIssue = async (req, res) => {
   }
 };
 
-// @route   DELETE /api/issues/:id
-// @desc    Delete a specific issue
 exports.deleteIssue = async (req, res) => {
   try {
     const issueId = req.params.id;
