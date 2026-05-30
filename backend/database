@@ -57,18 +57,8 @@ CREATE TABLE `issues` (
   CONSTRAINT `issues_ibfk_3` FOREIGN KEY (`status_id`) REFERENCES `statuses` (`id`),
   CONSTRAINT `issues_ibfk_4` FOREIGN KEY (`tracker_id`) REFERENCES `trackers` (`id`),
   CONSTRAINT `issues_ibfk_5` FOREIGN KEY (`parent_task_id`) REFERENCES `issues` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `issues`
---
-
-LOCK TABLES `issues` WRITE;
-/*!40000 ALTER TABLE `issues` DISABLE KEYS */;
-INSERT INTO `issues` VALUES (1,1,1,'Build Login Form',NULL,1,2,'Low',NULL,4.00,NULL,'2026-05-28 08:37:41','2026-05-28 08:37:41',NULL),(5,2,4,'new issue ','unable to  create issue form ',4,1,'Normal',1,5.00,'2026-06-05','2026-05-29 13:30:36','2026-05-29 13:41:55',NULL),(6,2,4,'testing issue ','hello world ',3,3,'Normal',1,NULL,'2026-06-02','2026-05-29 13:41:50','2026-05-29 13:41:50',1);
-/*!40000 ALTER TABLE `issues` ENABLE KEYS */;
-UNLOCK TABLES;
 
 --
 -- Table structure for table `project_members`
@@ -90,16 +80,6 @@ CREATE TABLE `project_members` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Dumping data for table `project_members`
---
-
-LOCK TABLES `project_members` WRITE;
-/*!40000 ALTER TABLE `project_members` DISABLE KEYS */;
-INSERT INTO `project_members` VALUES (1,1,'Member','2026-05-29 03:37:28'),(1,2,'Member','2026-05-29 03:55:40'),(2,2,'Member','2026-05-29 04:46:38'),(4,2,'Member','2026-05-29 03:37:28'),(4,3,'Member','2026-05-29 04:47:35');
-/*!40000 ALTER TABLE `project_members` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
 -- Table structure for table `projects`
 --
 
@@ -114,18 +94,8 @@ CREATE TABLE `projects` (
   `updated_on` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `due_date` date DEFAULT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `projects`
---
-
-LOCK TABLES `projects` WRITE;
-/*!40000 ALTER TABLE `projects` DISABLE KEYS */;
-INSERT INTO `projects` VALUES (1,'Redmine Clone Beta','Building the issue tracker','2026-05-28 08:21:54','2026-05-28 08:21:54','2026-12-31'),(2,'example_1 project','testing our app','2026-05-28 11:54:59','2026-05-28 11:54:59',NULL),(3,'Test project','Testing creating new project','2026-05-29 10:17:35','2026-05-29 10:17:35',NULL);
-/*!40000 ALTER TABLE `projects` ENABLE KEYS */;
-UNLOCK TABLES;
 
 --
 -- Table structure for table `statuses`
@@ -139,18 +109,8 @@ CREATE TABLE `statuses` (
   `name` varchar(50) NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `name` (`name`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `statuses`
---
-
-LOCK TABLES `statuses` WRITE;
-/*!40000 ALTER TABLE `statuses` DISABLE KEYS */;
-INSERT INTO `statuses` VALUES (4,'Completed'),(2,'In Progress'),(3,'In Review'),(1,'New');
-/*!40000 ALTER TABLE `statuses` ENABLE KEYS */;
-UNLOCK TABLES;
 
 --
 -- Table structure for table `time_logs`
@@ -171,18 +131,8 @@ CREATE TABLE `time_logs` (
   KEY `user_id` (`user_id`),
   CONSTRAINT `time_logs_ibfk_1` FOREIGN KEY (`issue_id`) REFERENCES `issues` (`id`) ON DELETE CASCADE,
   CONSTRAINT `time_logs_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `time_logs`
---
-
-LOCK TABLES `time_logs` WRITE;
-/*!40000 ALTER TABLE `time_logs` DISABLE KEYS */;
-INSERT INTO `time_logs` VALUES (1,1,1,2.50,'Designed the database schema and initialized Node backend.','2026-05-28 08:38:59'),(2,1,1,2.50,'Fixed the database crash bug.','2026-05-28 08:53:37');
-/*!40000 ALTER TABLE `time_logs` ENABLE KEYS */;
-UNLOCK TABLES;
 
 --
 -- Table structure for table `trackers`
@@ -196,18 +146,8 @@ CREATE TABLE `trackers` (
   `name` varchar(50) NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `name` (`name`)
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `trackers`
---
-
-LOCK TABLES `trackers` WRITE;
-/*!40000 ALTER TABLE `trackers` DISABLE KEYS */;
-INSERT INTO `trackers` VALUES (1,'Epic'),(2,'Story'),(3,'Task');
-/*!40000 ALTER TABLE `trackers` ENABLE KEYS */;
-UNLOCK TABLES;
 
 --
 -- Table structure for table `users`
@@ -225,18 +165,9 @@ CREATE TABLE `users` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `username` (`username`),
   UNIQUE KEY `email` (`email`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
---
--- Dumping data for table `users`
---
-
-LOCK TABLES `users` WRITE;
-/*!40000 ALTER TABLE `users` DISABLE KEYS */;
-INSERT INTO `users` VALUES (1,'anukriti','anukriti44@gmail.com','$2b$10$kuZ1uUsmtEKcvZMI1pdHOeNWfwqTTYet12cppJnfBtRWBZGBRsA4m','2026-05-28 07:45:16'),(2,'testuser2','test1@example.com','$2b$10$BkD/Lb0bwvMr/kkbK/2Q3esYHLSqlVpBYTmDu4WztlA8.oIx9WHeW','2026-05-28 08:15:46'),(3,'unauthorized_bob','bob@example.com','$2b$10$EIv8YMUht18edVx81UStu.5ZBG14.yQS4W50nQ9Pt5wITT.y90.PK','2026-05-28 08:44:03'),(4,'example_user','example44@gmail.com','$2b$10$/rMOL0etcsxJoCj3zYOyf.FgVs7M.BtwhD33S68eFIcD.ahTyx0Qi','2026-05-28 11:53:20');
-/*!40000 ALTER TABLE `users` ENABLE KEYS */;
-UNLOCK TABLES;
 SET @@SESSION.SQL_LOG_BIN = @MYSQLDUMP_TEMP_LOG_BIN;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
@@ -248,4 +179,4 @@ SET @@SESSION.SQL_LOG_BIN = @MYSQLDUMP_TEMP_LOG_BIN;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-05-29 17:15:20
+-- Dump completed (Data Removed)
