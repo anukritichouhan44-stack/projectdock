@@ -11,6 +11,9 @@ const ProjectDetails = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   
+  // RBAC State
+  const [userRole, setUserRole] = useState('Viewer');
+  
   // Create Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({
@@ -40,15 +43,37 @@ const ProjectDetails = () => {
         api.get(`/projects/${id}/members`),
         api.get(`/projects/${id}`).catch(() => ({ data: {} })) 
       ]);
-      setIssues(issuesRes.data.issues || []);
-      setMembers(membersRes.data.members || []);
+      
+      const fetchedIssues = issuesRes.data.issues || [];
+      const fetchedMembers = membersRes.data.members || [];
+      
+      setIssues(fetchedIssues);
+      setMembers(fetchedMembers);
       
       if (projectRes.data.project) setProject(projectRes.data.project);
       else if (projectRes.data.id) setProject(projectRes.data);
       
+      // --- RBAC LOGIC: DETERMINE USER ROLE ---
+      const storedUserString = localStorage.getItem('user');
+      if (storedUserString) {
+          const storedUser = JSON.parse(storedUserString);
+          const currentUserId = storedUser.id;
+          
+          // Find if the logged-in user is in the project members list
+          const currentUserMember = fetchedMembers.find(m => m.id === Number(currentUserId));
+          
+          if (currentUserMember) {
+              setUserRole(currentUserMember.role);
+          } else {
+              setUserRole('Viewer');
+          }
+      } else {
+          setUserRole('Viewer');
+      }
+      
       setLoading(false);
     } catch (err) {
-      setError('Failed to load project data. Are you a member of this project?');
+      setError('Failed to load project data.');
       setLoading(false);
     }
   };
@@ -190,6 +215,21 @@ const ProjectDetails = () => {
     }
   };
 
+  // NEW: Handle Removing a Member
+  const handleRemoveMember = async (userId) => {
+      if (!window.confirm("Are you sure you want to remove this user from the project?")) return;
+      try {
+          await api.delete(`/projects/${id}/members/${userId}`);
+          fetchData();
+      } catch (err) {
+          alert(err.response?.data?.message || 'Error removing member');
+      }
+  };
+
+  // Helper arrays for cleaner JSX conditionals
+  const canEditIssues = ['Admin', 'Member'].includes(userRole);
+  const isAdmin = userRole === 'Admin';
+
   return (
     <div className="app-layout">
       <nav className="top-nav">
@@ -203,7 +243,6 @@ const ProjectDetails = () => {
       <div className="main-content">
         <div className="page-header">
           <div>
-            {/* UPDATED: Branding changed here */}
             <h1 className="page-title">ProjectDock Workspace</h1>
             <p className="page-subtitle" style={{ marginBottom: '8px' }}>Manage tasks, bugs, and stories for this project.</p>
             
@@ -222,6 +261,17 @@ const ProjectDetails = () => {
                       {member.username.charAt(0).toUpperCase()}
                     </div>
                     {member.username} <span style={{ color: '#94a3b8', fontSize: '0.75rem' }}>({member.role})</span>
+                    
+                    {/* Admins can see the remove button */}
+                    {isAdmin && (
+                        <button 
+                            onClick={() => handleRemoveMember(member.id)}
+                            style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', marginLeft: '4px', fontSize: '12px', padding: 0 }}
+                            title={`Remove ${member.username}`}
+                        >
+                            ❌
+                        </button>
+                    )}
                   </div>
                 ))
               )}
@@ -229,12 +279,19 @@ const ProjectDetails = () => {
           </div>
           
           <div style={{ display: 'flex', gap: '12px', height: 'fit-content' }}>
-            <button className="glass-button header-btn" style={{ background: 'transparent', border: '1px solid #0ea5e9', color: '#0ea5e9' }} onClick={() => setIsMemberModalOpen(true)}>
-              + Add Member
-            </button>
-            <button className="glass-button header-btn" onClick={() => setIsModalOpen(true)}>
-              + Create Issue
-            </button>
+            {/* Only Admins can Add Members */}
+            {isAdmin && (
+                <button className="glass-button header-btn" style={{ background: 'transparent', border: '1px solid #0ea5e9', color: '#0ea5e9' }} onClick={() => setIsMemberModalOpen(true)}>
+                + Add Member
+                </button>
+            )}
+            
+            {/* Admins and Members can Create Issues */}
+            {canEditIssues && (
+                <button className="glass-button header-btn" onClick={() => setIsModalOpen(true)}>
+                + Create Issue
+                </button>
+            )}
           </div>
         </div>
 
@@ -260,21 +317,25 @@ const ProjectDetails = () => {
                        ⏱️ {issue.total_logged_hours || 0}h
                      </span>
                      
-                     <button 
-                        onClick={() => openEditModal(issue)}
-                        style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', fontSize: '1.1rem', padding: '0' }}
-                        title="Edit Issue"
-                     >
-                       ✏️
-                     </button>
-                     
-                     <button 
-                        onClick={() => handleDeleteIssue(issue.id)}
-                        style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '1.1rem', padding: '0' }}
-                        title="Delete Issue"
-                     >
-                       🗑️
-                     </button>
+                     {/* Edit & Delete Buttons hidden from Viewers */}
+                     {canEditIssues && (
+                         <>
+                             <button 
+                                onClick={() => openEditModal(issue)}
+                                style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', fontSize: '1.1rem', padding: '0' }}
+                                title="Edit Issue"
+                             >
+                               ✏️
+                             </button>
+                             <button 
+                                onClick={() => handleDeleteIssue(issue.id)}
+                                style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '1.1rem', padding: '0' }}
+                                title="Delete Issue"
+                             >
+                               🗑️
+                             </button>
+                         </>
+                     )}
                    </div>
                 </div>
                 
@@ -295,31 +356,41 @@ const ProjectDetails = () => {
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
                     <span className="issue-badge tracker-badge" style={{ margin: 0 }}>{issue.tracker}</span>
                     
-                    <select 
-                      className="issue-badge status-badge"
-                      style={{ cursor: 'pointer', outline: 'none', appearance: 'auto', margin: 0, paddingRight: '16px', border: 'none' }}
-                      value={getStatusId(issue.status)}
-                      onChange={(e) => handleStatusChange(issue.id, e.target.value)}
-                    >
-                      <option value="1">New</option>
-                      <option value="2">In Progress</option>
-                      <option value="3">In Review</option>
-                      <option value="4">Completed</option>
-                    </select>
+                    {/* Interactive Dropdown for Members/Admins, Plain Text for Viewers */}
+                    {canEditIssues ? (
+                        <select 
+                          className="issue-badge status-badge"
+                          style={{ cursor: 'pointer', outline: 'none', appearance: 'auto', margin: 0, paddingRight: '16px', border: 'none' }}
+                          value={getStatusId(issue.status)}
+                          onChange={(e) => handleStatusChange(issue.id, e.target.value)}
+                        >
+                          <option value="1">New</option>
+                          <option value="2">In Progress</option>
+                          <option value="3">In Review</option>
+                          <option value="4">Completed</option>
+                        </select>
+                    ) : (
+                        <span className="issue-badge status-badge" style={{ margin: 0 }}>
+                            {issue.status}
+                        </span>
+                    )}
 
                     <span className={`issue-badge priority-${issue.priority.toLowerCase()}`} style={{ margin: 0 }}>
                       {issue.priority}
                     </span>
                   </div>
                   
-                  <button 
-                    onClick={() => openTimeModal(issue.id)}
-                    style={{ background: 'none', border: 'none', color: '#0ea5e9', fontSize: '0.9rem', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap', paddingBottom: '2px' }}
-                    onMouseOver={(e) => e.target.style.textDecoration = 'underline'}
-                    onMouseOut={(e) => e.target.style.textDecoration = 'none'}
-                  >
-                    + Log Time
-                  </button>
+                  {/* Viewers cannot log time */}
+                  {canEditIssues && (
+                      <button 
+                        onClick={() => openTimeModal(issue.id)}
+                        style={{ background: 'none', border: 'none', color: '#0ea5e9', fontSize: '0.9rem', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap', paddingBottom: '2px' }}
+                        onMouseOver={(e) => e.target.style.textDecoration = 'underline'}
+                        onMouseOut={(e) => e.target.style.textDecoration = 'none'}
+                      >
+                        + Log Time
+                      </button>
+                  )}
                 </div>
               </div>
             ))}
