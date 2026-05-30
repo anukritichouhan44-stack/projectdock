@@ -19,35 +19,48 @@ const verifyIssueAccess = async (issueId, userId) => {
 };
 
 // --- CRUD Operations ---
+// @route   POST /api/projects/:projectId/issues
+// @desc    Create a new issue for a project
 exports.createIssue = async (req, res) => {
-  try {
-    const { projectId } = req.params;
-    const userId = req.user.id;
-    
-    // FIXED: Added assignee_id here
-    let { subject, description, status_id, tracker_id, priority, parent_task_id, estimated_time, due_date, assignee_id } = req.body;
+    try {
+        const { projectId } = req.params;
+        const userId = req.user.id;
+        const { 
+            subject, description, status_id, tracker_id, priority, 
+            parent_task_id, estimated_time, due_date, assignee_id 
+        } = req.body;
 
-    description = description || null;
-    estimated_time = estimated_time || null;
-    due_date = due_date || null;
-    parent_task_id = parent_task_id || null;
-    assignee_id = assignee_id || null; // Convert empty React string to database null
-    priority = priority || 'Normal';
+        // THE FIX: Intercept empty strings and turn them into true SQL NULLs
+        const validParentId = parent_task_id ? parent_task_id : null;
+        const validAssigneeId = assignee_id ? assignee_id : null;
+        const validEstTime = estimated_time ? estimated_time : null;
+        const validDueDate = due_date ? due_date : null;
 
-    const validationError = validateIssueFields(priority, due_date, estimated_time);
-    if (validationError) return res.status(400).json({ message: validationError });
+        // THE FIX: Use lowercase "issues" to match your strict database schema
+        const [result] = await db.execute(
+            `INSERT INTO issues 
+            (project_id, creator_id, subject, description, status_id, tracker_id, priority, parent_task_id, estimated_time, due_date, assignee_id) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                projectId, 
+                userId, 
+                subject, 
+                description || null, 
+                status_id, 
+                tracker_id, 
+                priority || 'Normal', 
+                validParentId, 
+                validEstTime, 
+                validDueDate, 
+                validAssigneeId
+            ]
+        );
 
-    // FIXED: Added assignee_id to the INSERT statement
-    const [result] = await db.execute(
-      `INSERT INTO Issues (project_id, creator_id, subject, description, status_id, tracker_id, priority, parent_task_id, estimated_time, due_date, assignee_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [projectId, userId, subject, description, status_id, tracker_id, priority, parent_task_id, estimated_time, due_date, assignee_id]
-    );
-
-    res.status(201).json({ message: 'Issue created successfully', issueId: result.insertId });
-  } catch (error) {
-    console.error('Error creating issue:', error); 
-    res.status(500).json({ message: 'Server error while creating issue' });
-  }
+        res.status(201).json({ message: 'Issue created successfully', issueId: result.insertId });
+    } catch (error) {
+        console.error('Error creating issue:', error);
+        res.status(500).json({ message: 'Server error while creating issue' });
+    }
 };
 
 exports.getProjectIssues = async (req, res) => {

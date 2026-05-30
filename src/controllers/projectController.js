@@ -21,10 +21,10 @@ exports.createProject = async (req, res) => {
         const projectId = projectResult.insertId;
 
         // 3. Immediately add the creator to Project_Members
-        await connection.execute(
-            'INSERT INTO Project_Members (user_id, project_id) VALUES (?, ?)',
-            [userId, projectId]
-        );
+       await connection.execute(
+    'INSERT INTO project_members (user_id, project_id, role) VALUES (?, ?, ?)',
+    [userId, projectId, 'Admin']
+);
 
         // 4. Commit the transaction if both succeeded
         await connection.commit();
@@ -46,21 +46,17 @@ exports.createProject = async (req, res) => {
 };
 
 // @route   GET /api/projects
-// @desc    Fetch all projects the logged-in user belongs to
+// @desc    Fetch all projects in the system
 exports.getUserProjects = async (req, res) => {
     try {
-        const userId = req.user.id;
-
-        // Join Projects and Project_Members to get only the user's projects
+        // Fetch all projects ordered by creation date
         const query = `
             SELECT p.id, p.name, p.description, p.created_on, p.due_date 
             FROM Projects p
-            JOIN Project_Members pm ON p.id = pm.project_id
-            WHERE pm.user_id = ?
             ORDER BY p.created_on DESC
         `;
         
-        const [projects] = await db.execute(query, [userId]);
+        const [projects] = await db.execute(query);
         
         res.status(200).json({ projects });
 
@@ -72,19 +68,34 @@ exports.getUserProjects = async (req, res) => {
 
 // @route   POST /api/projects/:projectId/members
 // @desc    Add a new user to an existing project
+// @route   POST /api/projects/:projectId/members
+// @desc    Add a new user to an existing project
 exports.addMemberToProject = async (req, res) => {
     try {
         const { projectId } = req.params;
         const { email } = req.body; // We use email to find the user to add
+        const requesterId = req.user.id; // The user making the API request
 
-        // 1. Find the user by email
+        // 1. SECURITY FIX: Check if the requester is actually a member of this project
+        const [requesterCheck] = await db.execute(
+            'SELECT * FROM Project_Members WHERE user_id = ? AND project_id = ?',
+            [requesterId, projectId]
+        );
+        
+        if (requesterCheck.length === 0) {
+            return res.status(403).json({ 
+                message: 'Forbidden: You do not have permission to add members to this project' 
+            });
+        }
+
+        // 2. Find the user by email
         const [users] = await db.execute('SELECT id FROM Users WHERE email = ?', [email]);
         if (users.length === 0) {
             return res.status(404).json({ message: 'User with this email not found' });
         }
         const userToAddId = users[0].id;
 
-        // 2. Check if they are already a member
+        // 3. Check if they are already a member
         const [existingMembers] = await db.execute(
             'SELECT * FROM Project_Members WHERE user_id = ? AND project_id = ?',
             [userToAddId, projectId]
@@ -93,7 +104,7 @@ exports.addMemberToProject = async (req, res) => {
             return res.status(400).json({ message: 'User is already a member of this project' });
         }
 
-        // 3. Add them to the project
+        // 4. Add them to the project
         await db.execute(
             'INSERT INTO Project_Members (user_id, project_id) VALUES (?, ?)',
             [userToAddId, projectId]

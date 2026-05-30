@@ -10,7 +10,9 @@ router.use(verifyToken);
 // --- Routes attached to a specific Project ---
 // (These will be mounted at /api/projects/:projectId/issues)
 router.post('/', isProjectMember, issueController.createIssue);
-router.get('/', isProjectMember, issueController.getProjectIssues);
+
+// THE FIX: Removed isProjectMember from this GET route so anyone can view issues
+router.get('/', issueController.getProjectIssues);
 
 // --- Standalone Issue Routes ---
 // (These will be mounted at /api/issues/:id)
