@@ -35,6 +35,8 @@ router.get('/', projectController.getUserProjects);
 router.post('/:projectId/members', isProjectMember, projectController.addMemberToProject);
 
 
+router.delete('/:projectId/members/:userId', isProjectMember, projectController.removeMemberFromProject);
+
 
 // Import issueRoutes
 

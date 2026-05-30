@@ -70,44 +70,35 @@ exports.getUserProjects = async (req, res) => {
 // @desc    Add a new user to an existing project
 // @route   POST /api/projects/:projectId/members
 // @desc    Add a new user to an existing project
+// @route   POST /api/projects/:projectId/members
+// @desc    Add a new user to an existing project
 exports.addMemberToProject = async (req, res) => {
     try {
-        const { projectId } = req.params;
-        const { email } = req.body; // We use email to find the user to add
-        const requesterId = req.user.id; // The user making the API request
-
-        // 1. SECURITY FIX: Check if the requester is actually a member of this project
-        const [requesterCheck] = await db.execute(
-            'SELECT * FROM Project_Members WHERE user_id = ? AND project_id = ?',
-            [requesterId, projectId]
-        );
-        
-        if (requesterCheck.length === 0) {
-            return res.status(403).json({ 
-                message: 'Forbidden: You do not have permission to add members to this project' 
-            });
+        // ENFORCE RBAC: Only Admins can add members
+        if (req.userRole !== 'Admin') {
+            return res.status(403).json({ message: 'Access denied: Only Admins can add members.' });
         }
 
-        // 2. Find the user by email
-        const [users] = await db.execute('SELECT id FROM Users WHERE email = ?', [email]);
+        const { projectId } = req.params;
+        const { email, role } = req.body; 
+
+        const [users] = await db.execute('SELECT id FROM users WHERE email = ?', [email]);
         if (users.length === 0) {
             return res.status(404).json({ message: 'User with this email not found' });
         }
         const userToAddId = users[0].id;
 
-        // 3. Check if they are already a member
         const [existingMembers] = await db.execute(
-            'SELECT * FROM Project_Members WHERE user_id = ? AND project_id = ?',
+            'SELECT * FROM project_members WHERE user_id = ? AND project_id = ?',
             [userToAddId, projectId]
         );
         if (existingMembers.length > 0) {
             return res.status(400).json({ message: 'User is already a member of this project' });
         }
 
-        // 4. Add them to the project
         await db.execute(
-            'INSERT INTO Project_Members (user_id, project_id) VALUES (?, ?)',
-            [userToAddId, projectId]
+            'INSERT INTO project_members (user_id, project_id, role) VALUES (?, ?, ?)',
+            [userToAddId, projectId, role || 'Member']
         );
 
         res.status(200).json({ message: 'User added to project successfully' });
@@ -115,5 +106,34 @@ exports.addMemberToProject = async (req, res) => {
     } catch (error) {
         console.error('Error adding member:', error);
         res.status(500).json({ message: 'Server error while adding member' });
+    }
+};
+
+// @route   DELETE /api/projects/:projectId/members/:userId
+// @desc    Remove a user from a project
+exports.removeMemberFromProject = async (req, res) => {
+    try {
+        // ENFORCE RBAC: Only Admins can remove members
+        if (req.userRole !== 'Admin') {
+            return res.status(403).json({ message: 'Access denied: Only Admins can remove members.' });
+        }
+
+        const { projectId, userId } = req.params;
+
+        // Optional but smart: Prevent an Admin from accidentally deleting themselves
+        if (parseInt(userId) === req.user.id) {
+            return res.status(400).json({ message: 'You cannot remove yourself from the project.' });
+        }
+
+        await db.execute(
+            'DELETE FROM project_members WHERE user_id = ? AND project_id = ?',
+            [userId, projectId]
+        );
+
+        res.status(200).json({ message: 'Member removed successfully' });
+
+    } catch (error) {
+        console.error('Error removing member:', error);
+        res.status(500).json({ message: 'Server error while removing member' });
     }
 };

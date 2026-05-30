@@ -19,10 +19,17 @@ const verifyIssueAccess = async (issueId, userId) => {
 };
 
 // --- CRUD Operations ---
-// @route   POST /api/projects/:projectId/issues
+
 // @desc    Create a new issue for a project
+
+// @route   POST /api/projects/:projectId/issues
 exports.createIssue = async (req, res) => {
     try {
+        // ENFORCE RBAC: Viewers cannot create issues
+        if (req.userRole === 'Viewer') {
+            return res.status(403).json({ message: 'Access denied: Viewers cannot create issues.' });
+        }
+
         const { projectId } = req.params;
         const userId = req.user.id;
         const { 
@@ -30,30 +37,16 @@ exports.createIssue = async (req, res) => {
             parent_task_id, estimated_time, due_date, assignee_id 
         } = req.body;
 
-        // THE FIX: Intercept empty strings and turn them into true SQL NULLs
         const validParentId = parent_task_id ? parent_task_id : null;
         const validAssigneeId = assignee_id ? assignee_id : null;
         const validEstTime = estimated_time ? estimated_time : null;
         const validDueDate = due_date ? due_date : null;
 
-        // THE FIX: Use lowercase "issues" to match your strict database schema
         const [result] = await db.execute(
             `INSERT INTO issues 
             (project_id, creator_id, subject, description, status_id, tracker_id, priority, parent_task_id, estimated_time, due_date, assignee_id) 
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                projectId, 
-                userId, 
-                subject, 
-                description || null, 
-                status_id, 
-                tracker_id, 
-                priority || 'Normal', 
-                validParentId, 
-                validEstTime, 
-                validDueDate, 
-                validAssigneeId
-            ]
+            [projectId, userId, subject, description || null, status_id, tracker_id, priority || 'Normal', validParentId, validEstTime, validDueDate, validAssigneeId]
         );
 
         res.status(201).json({ message: 'Issue created successfully', issueId: result.insertId });
@@ -62,6 +55,7 @@ exports.createIssue = async (req, res) => {
         res.status(500).json({ message: 'Server error while creating issue' });
     }
 };
+
 
 exports.getProjectIssues = async (req, res) => {
   try {
@@ -90,56 +84,63 @@ exports.getProjectIssues = async (req, res) => {
   }
 };
 
+
+// @route   PUT /api/issues/:id
 exports.updateIssue = async (req, res) => {
-  try {
-    const issueId = req.params.id;
-    const userId = req.user.id;
-    
-    // FIXED: Added assignee_id here
-    const { subject, description, status_id, tracker_id, priority, parent_task_id, estimated_time, due_date, assignee_id } = req.body;
+    try {
+        const issueId = req.params.id;
+        const userId = req.user.id;
 
-    const access = await verifyIssueAccess(issueId, userId);
-    if (access.error) return res.status(access.status).json({ message: access.error });
+        // 1. Find out which project this issue belongs to
+        const [issues] = await db.execute('SELECT project_id FROM issues WHERE id = ?', [issueId]);
+        if (issues.length === 0) return res.status(404).json({ message: 'Issue not found' });
+        const projectId = issues[0].project_id;
 
-    const validationError = validateIssueFields(priority, due_date, estimated_time);
-    if (validationError) return res.status(400).json({ message: validationError });
-    
-    const updates = [];
-    const values = [];
+        // 2. Check the user's role in that specific project
+        const [members] = await db.execute('SELECT role FROM project_members WHERE user_id = ? AND project_id = ?', [userId, projectId]);
+        if (members.length === 0 || members[0].role === 'Viewer') {
+            return res.status(403).json({ message: 'Access denied: Viewers cannot edit issues.' });
+        }
 
-    if (subject) { updates.push('subject = ?'); values.push(subject); }
-    if (description !== undefined) { updates.push('description = ?'); values.push(description); }
-    if (status_id) { updates.push('status_id = ?'); values.push(status_id); }
-    if (tracker_id) { updates.push('tracker_id = ?'); values.push(tracker_id); }
-    if (priority) { updates.push('priority = ?'); values.push(priority); }
-    if (parent_task_id !== undefined) { updates.push('parent_task_id = ?'); values.push(parent_task_id); }
-    if (estimated_time !== undefined) { updates.push('estimated_time = ?'); values.push(estimated_time); }
-    if (due_date !== undefined) { updates.push('due_date = ?'); values.push(due_date); }
-    if (assignee_id !== undefined) { updates.push('assignee_id = ?'); values.push(assignee_id || null); } // Allow un-assigning
+        // 3. If they pass the check, execute the update
+        const { subject, description, status_id, tracker_id, priority, estimated_time, due_date, assignee_id } = req.body;
+        
+        await db.execute(
+            `UPDATE issues SET 
+            subject = ?, description = ?, status_id = ?, tracker_id = ?, priority = ?, estimated_time = ?, due_date = ?, assignee_id = ? 
+            WHERE id = ?`,
+            [subject, description || null, status_id, tracker_id, priority, estimated_time || null, due_date || null, assignee_id || null, issueId]
+        );
 
-    if (updates.length === 0) return res.status(400).json({ message: 'No fields provided to update' });
-    values.push(issueId); 
-    
-    await db.execute(`UPDATE Issues SET ${updates.join(', ')} WHERE id = ?`, values);
-    res.status(200).json({ message: 'Issue updated successfully' });
-  } catch (error) {
-    console.error('Error updating issue:', error);
-    res.status(500).json({ message: 'Server error while updating issue' });
-  }
+        res.status(200).json({ message: 'Issue updated successfully' });
+    } catch (error) {
+        console.error('Error updating issue:', error);
+        res.status(500).json({ message: 'Server error while updating issue' });
+    }
 };
 
+// @route   DELETE /api/issues/:id
 exports.deleteIssue = async (req, res) => {
-  try {
-    const issueId = req.params.id;
-    const userId = req.user.id;
-    
-    const access = await verifyIssueAccess(issueId, userId);
-    if (access.error) return res.status(access.status).json({ message: access.error });
+    try {
+        const issueId = req.params.id;
+        const userId = req.user.id;
 
-    await db.execute('DELETE FROM Issues WHERE id = ?', [issueId]);
-    res.status(200).json({ message: 'Issue deleted successfully' });
-  } catch (error) {
-    console.error('Error deleting issue:', error);
-    res.status(500).json({ message: 'Server error while deleting issue' });
-  }
+        // 1. Find out which project this issue belongs to
+        const [issues] = await db.execute('SELECT project_id FROM issues WHERE id = ?', [issueId]);
+        if (issues.length === 0) return res.status(404).json({ message: 'Issue not found' });
+        const projectId = issues[0].project_id;
+
+        // 2. Check the user's role in that specific project
+        const [members] = await db.execute('SELECT role FROM project_members WHERE user_id = ? AND project_id = ?', [userId, projectId]);
+        if (members.length === 0 || members[0].role === 'Viewer') {
+            return res.status(403).json({ message: 'Access denied: Viewers cannot delete issues.' });
+        }
+
+        // 3. If they pass the check, execute the delete
+        await db.execute('DELETE FROM issues WHERE id = ?', [issueId]);
+        res.status(200).json({ message: 'Issue deleted successfully' });
+    } catch (error) {
+        console.error('Error deleting issue:', error);
+        res.status(500).json({ message: 'Server error while deleting issue' });
+    }
 };

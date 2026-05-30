@@ -25,35 +25,41 @@ const verifyToken = (req, res, next) => {
 };
 
 // 2. Authorization Middleware: Check Project_Members table
+
+// ... (keep your existing verifyToken function up here) ...
+
 const isProjectMember = async (req, res, next) => {
     try {
-        // The project ID might come from the URL (e.g., /api/projects/5/issues) 
-        // or the JSON body (e.g., creating an issue with project_id: 5)
-        const projectId = req.params.projectId || req.body.project_id;
-        const userId = req.user.id; // This was attached by the verifyToken middleware
+        const userId = req.user.id;
+        
+        // Routes sometimes use /:projectId and sometimes /:id. This safely catches both.
+        const projectId = req.params.projectId || req.params.id;
 
         if (!projectId) {
-            return res.status(400).json({ message: 'Project ID is required to verify permissions.' });
+            return res.status(400).json({ message: 'Project ID is required' });
         }
 
-        // Query the junction table to see if a row exists for this user + project combo
+        // We specifically SELECT the role column now
         const [members] = await db.execute(
-            'SELECT * FROM Project_Members WHERE user_id = ? AND project_id = ?',
+            'SELECT role FROM project_members WHERE user_id = ? AND project_id = ?',
             [userId, projectId]
         );
 
         if (members.length === 0) {
-            return res.status(403).json({ 
-                message: 'Forbidden. You are not authorized to interact with this project.' 
-            });
+            return res.status(403).json({ message: 'Access denied: You are not a member of this project workspace.' });
         }
 
-        next(); // User is a verified member, proceed to the controller
+        // THE UPGRADE: Attach the user's specific role to the request object
+        req.userRole = members[0].role;
+        
+        next();
     } catch (error) {
-        console.error('Authorization check error:', error);
-        res.status(500).json({ message: 'Server error during authorization check.' });
+        console.error('Middleware error checking project membership:', error);
+        res.status(500).json({ message: 'Server error verifying project membership' });
     }
 };
+
+
 
 module.exports = { 
     verifyToken, 
