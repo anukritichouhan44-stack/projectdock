@@ -11,6 +11,12 @@ const ProjectDetails = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   
+  // Search & Filter State
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterTracker, setFilterTracker] = useState('');
+  const [filterAssignee, setFilterAssignee] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
+  
   // RBAC State
   const [userRole, setUserRole] = useState('Viewer');
   
@@ -161,16 +167,14 @@ const ProjectDetails = () => {
 
   const handleStatusChange = async (issueId, newStatusId) => {
     try {
-      // 1. Find the exact issue we are trying to move
       const issue = issues.find(i => i.id.toString() === issueId.toString());
       if (!issue) return;
 
-      // 2. Package ALL of its existing data, but swap in the NEW status_id
       const updatePayload = {
         subject: issue.subject,
         description: issue.description || '',
         tracker_id: issue.tracker_id || getTrackerId(issue.tracker),
-        status_id: newStatusId, // <-- The new column it was dropped into!
+        status_id: newStatusId, 
         priority: issue.priority || 'Normal',
         estimated_time: issue.estimated_time || '',
         parent_task_id: issue.parent_task_id || '',
@@ -178,7 +182,6 @@ const ProjectDetails = () => {
         assignee_id: issue.assignee_id || ''
       };
 
-      // 3. Send the complete package to the strict backend
       await api.put(`/issues/${issueId}`, updatePayload);
       fetchData(); 
     } catch (err) {
@@ -274,6 +277,28 @@ const ProjectDetails = () => {
     { id: '4', title: 'Completed', color: '#dcfce7', borderColor: '#22c55e' }
   ];
 
+  // ULTIMATE FILTER LOGIC: Search + Dropdowns
+  const filteredIssues = issues.filter(issue => {
+    // 1. Text Search Filter
+    const query = searchQuery.toLowerCase();
+    const matchesSearch = !searchQuery || 
+      (issue.id && issue.id.toString().includes(query)) ||
+      (issue.subject && issue.subject.toLowerCase().includes(query)) ||
+      (issue.description && issue.description.toLowerCase().includes(query));
+
+    // 2. Tracker Filter
+    const matchesTracker = !filterTracker || getTrackerId(issue.tracker) === filterTracker;
+
+    // 3. Assignee Filter
+    const matchesAssignee = !filterAssignee || (issue.assignee_id && issue.assignee_id.toString() === filterAssignee);
+
+    // 4. Status Filter
+    const matchesStatus = !filterStatus || getStatusId(issue.status) === filterStatus;
+
+    // Must pass ALL active filters to be shown
+    return matchesSearch && matchesTracker && matchesAssignee && matchesStatus;
+  });
+
   return (
     <div className="app-layout">
       <nav className="top-nav">
@@ -285,7 +310,7 @@ const ProjectDetails = () => {
       </nav>
 
       <div className="main-content">
-        <div className="page-header">
+        <div className="page-header" style={{ flexWrap: 'wrap', gap: '20px' }}>
           <div>
             <h1 className="page-title">ProjectDock Workspace</h1>
             <p className="page-subtitle" style={{ marginBottom: '8px' }}>Manage tasks, bugs, and stories for this project.</p>
@@ -321,18 +346,89 @@ const ProjectDetails = () => {
             </div>
           </div>
           
-          <div style={{ display: 'flex', gap: '12px', height: 'fit-content' }}>
-            {isAdmin && (
-                <button className="glass-button header-btn" style={{ background: 'transparent', border: '1px solid #0ea5e9', color: '#0ea5e9' }} onClick={() => setIsMemberModalOpen(true)}>
-                + Add Member
-                </button>
-            )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'flex-end' }}>
             
-            {canEditIssues && (
-                <button className="glass-button header-btn" onClick={() => setIsModalOpen(true)}>
-                + Create Issue
+            {/* --- ACTION BUTTONS --- */}
+            <div style={{ display: 'flex', gap: '12px' }}>
+              {isAdmin && (
+                  <button className="glass-button header-btn" style={{ background: 'transparent', border: '1px solid #0ea5e9', color: '#0ea5e9', margin: 0 }} onClick={() => setIsMemberModalOpen(true)}>
+                  + Add Member
+                  </button>
+              )}
+              {canEditIssues && (
+                  <button className="glass-button header-btn" style={{ margin: 0 }} onClick={() => setIsModalOpen(true)}>
+                  + Create Issue
+                  </button>
+              )}
+            </div>
+
+            {/* --- FILTER CONTROL BAR --- */}
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', background: 'rgba(15, 23, 42, 0.4)', padding: '8px', borderRadius: '8px', border: '1px solid rgba(255, 255, 255, 0.1)' }}>
+              
+              {/* Text Search */}
+              <div style={{ position: 'relative' }}>
+                <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', fontSize: '12px' }}>🔍</span>
+                <input 
+                  type="text" 
+                  className="glass-input" 
+                  placeholder="Search..." 
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  style={{ margin: 0, padding: '8px 10px 8px 30px', width: '180px', background: 'transparent', color: '#ffffff', border: '1px solid rgba(255, 255, 255, 0.2)', fontSize: '0.85rem' }}
+                />
+              </div>
+
+              {/* Tracker Filter */}
+              <select 
+                className="glass-input" 
+                value={filterTracker} 
+                onChange={(e) => setFilterTracker(e.target.value)}
+                style={{ margin: 0, padding: '8px 30px 8px 10px', width: 'auto', background: 'transparent', color: filterTracker ? '#0ea5e9' : '#94a3b8', border: '1px solid rgba(255, 255, 255, 0.2)', fontSize: '0.85rem' }}
+              >
+                <option value="" style={{ color: '#0f172a' }}>All Trackers</option>
+                <option value="1" style={{ color: '#0f172a' }}>Epic</option>
+                <option value="2" style={{ color: '#0f172a' }}>Story</option>
+                <option value="3" style={{ color: '#0f172a' }}>Task</option>
+              </select>
+
+              {/* Assignee Filter */}
+              <select 
+                className="glass-input" 
+                value={filterAssignee} 
+                onChange={(e) => setFilterAssignee(e.target.value)}
+                style={{ margin: 0, padding: '8px 30px 8px 10px', width: 'auto', background: 'transparent', color: filterAssignee ? '#0ea5e9' : '#94a3b8', border: '1px solid rgba(255, 255, 255, 0.2)', fontSize: '0.85rem' }}
+              >
+                <option value="" style={{ color: '#0f172a' }}>All Assignees</option>
+                {members.map(member => (
+                   <option key={member.id} value={member.id} style={{ color: '#0f172a' }}>{member.username}</option>
+                ))}
+              </select>
+
+              {/* Status Filter */}
+              <select 
+                className="glass-input" 
+                value={filterStatus} 
+                onChange={(e) => setFilterStatus(e.target.value)}
+                style={{ margin: 0, padding: '8px 30px 8px 10px', width: 'auto', background: 'transparent', color: filterStatus ? '#0ea5e9' : '#94a3b8', border: '1px solid rgba(255, 255, 255, 0.2)', fontSize: '0.85rem' }}
+              >
+                <option value="" style={{ color: '#0f172a' }}>All Statuses</option>
+                <option value="1" style={{ color: '#0f172a' }}>New</option>
+                <option value="2" style={{ color: '#0f172a' }}>In Progress</option>
+                <option value="3" style={{ color: '#0f172a' }}>In Review</option>
+                <option value="4" style={{ color: '#0f172a' }}>Completed</option>
+              </select>
+              
+              {/* Clear Filters Button */}
+              {(searchQuery || filterTracker || filterAssignee || filterStatus) && (
+                <button 
+                  onClick={() => { setSearchQuery(''); setFilterTracker(''); setFilterAssignee(''); setFilterStatus(''); }}
+                  style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 'bold', padding: '0 8px' }}
+                >
+                  Clear ✖
                 </button>
-            )}
+              )}
+            </div>
+
           </div>
         </div>
 
@@ -342,11 +438,19 @@ const ProjectDetails = () => {
           <div className="loading-text">Loading workspace...</div>
         ) : (
           <div className="kanban-container" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '16px', paddingBottom: '20px', minHeight: '65vh', alignItems: 'start' }}>
-            {issues.length === 0 && <p className="loading-text" style={{ position: 'absolute' }}>No issues found on this board. Create one to get started!</p>}
             
-            {/* Map through the 4 Kanban Columns */}
+            {filteredIssues.length === 0 && (
+              <div style={{ position: 'absolute', background: 'rgba(15, 23, 42, 0.8)', padding: '20px', borderRadius: '12px', color: '#fff' }}>
+                <p className="loading-text" style={{ margin: 0 }}>
+                  {(searchQuery || filterTracker || filterAssignee || filterStatus) 
+                    ? 'No issues match your active filters.' 
+                    : 'No issues found on this board. Create one to get started!'}
+                </p>
+              </div>
+            )}
+            
             {kanbanColumns.map(column => {
-              const columnIssues = issues.filter(issue => getStatusId(issue.status) === column.id);
+              const columnIssues = filteredIssues.filter(issue => getStatusId(issue.status) === column.id);
               
               return (
                 <div 
