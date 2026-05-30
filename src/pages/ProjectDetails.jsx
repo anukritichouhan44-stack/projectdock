@@ -53,13 +53,11 @@ const ProjectDetails = () => {
       if (projectRes.data.project) setProject(projectRes.data.project);
       else if (projectRes.data.id) setProject(projectRes.data);
       
-      // --- RBAC LOGIC: DETERMINE USER ROLE ---
       const storedUserString = localStorage.getItem('user');
       if (storedUserString) {
           const storedUser = JSON.parse(storedUserString);
           const currentUserId = storedUser.id;
           
-          // Find if the logged-in user is in the project members list
           const currentUserMember = fetchedMembers.find(m => m.id === Number(currentUserId));
           
           if (currentUserMember) {
@@ -163,7 +161,25 @@ const ProjectDetails = () => {
 
   const handleStatusChange = async (issueId, newStatusId) => {
     try {
-      await api.put(`/issues/${issueId}`, { status_id: newStatusId });
+      // 1. Find the exact issue we are trying to move
+      const issue = issues.find(i => i.id.toString() === issueId.toString());
+      if (!issue) return;
+
+      // 2. Package ALL of its existing data, but swap in the NEW status_id
+      const updatePayload = {
+        subject: issue.subject,
+        description: issue.description || '',
+        tracker_id: issue.tracker_id || getTrackerId(issue.tracker),
+        status_id: newStatusId, // <-- The new column it was dropped into!
+        priority: issue.priority || 'Normal',
+        estimated_time: issue.estimated_time || '',
+        parent_task_id: issue.parent_task_id || '',
+        due_date: formatForDateInput(issue.due_date),
+        assignee_id: issue.assignee_id || ''
+      };
+
+      // 3. Send the complete package to the strict backend
+      await api.put(`/issues/${issueId}`, updatePayload);
       fetchData(); 
     } catch (err) {
       alert(err.response?.data?.message || 'Error updating status');
@@ -215,7 +231,6 @@ const ProjectDetails = () => {
     }
   };
 
-  // NEW: Handle Removing a Member
   const handleRemoveMember = async (userId) => {
       if (!window.confirm("Are you sure you want to remove this user from the project?")) return;
       try {
@@ -229,6 +244,35 @@ const ProjectDetails = () => {
   // Helper arrays for cleaner JSX conditionals
   const canEditIssues = ['Admin', 'Member'].includes(userRole);
   const isAdmin = userRole === 'Admin';
+
+  // --- KANBAN DRAG AND DROP HANDLERS ---
+  const handleDragStart = (e, issueId) => {
+    if (!canEditIssues) return;
+    e.dataTransfer.setData('text/plain', issueId.toString());
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault(); 
+    e.dataTransfer.dropEffect = 'move';
+  };
+
+  const handleDrop = (e, newStatusId) => {
+    e.preventDefault();
+    if (!canEditIssues) return;
+    const issueId = e.dataTransfer.getData('text/plain');
+    if (issueId) {
+      handleStatusChange(issueId, newStatusId);
+    }
+  };
+
+  // Kanban Columns Definition
+  const kanbanColumns = [
+    { id: '1', title: 'New', color: '#e0f2fe', borderColor: '#38bdf8' },
+    { id: '2', title: 'In Progress', color: '#fef08a', borderColor: '#eab308' },
+    { id: '3', title: 'In Review', color: '#e9d5ff', borderColor: '#a855f7' },
+    { id: '4', title: 'Completed', color: '#dcfce7', borderColor: '#22c55e' }
+  ];
 
   return (
     <div className="app-layout">
@@ -262,7 +306,6 @@ const ProjectDetails = () => {
                     </div>
                     {member.username} <span style={{ color: '#94a3b8', fontSize: '0.75rem' }}>({member.role})</span>
                     
-                    {/* Admins can see the remove button */}
                     {isAdmin && (
                         <button 
                             onClick={() => handleRemoveMember(member.id)}
@@ -279,14 +322,12 @@ const ProjectDetails = () => {
           </div>
           
           <div style={{ display: 'flex', gap: '12px', height: 'fit-content' }}>
-            {/* Only Admins can Add Members */}
             {isAdmin && (
                 <button className="glass-button header-btn" style={{ background: 'transparent', border: '1px solid #0ea5e9', color: '#0ea5e9' }} onClick={() => setIsMemberModalOpen(true)}>
                 + Add Member
                 </button>
             )}
             
-            {/* Admins and Members can Create Issues */}
             {canEditIssues && (
                 <button className="glass-button header-btn" onClick={() => setIsModalOpen(true)}>
                 + Create Issue
@@ -300,100 +341,93 @@ const ProjectDetails = () => {
         {loading ? (
           <div className="loading-text">Loading workspace...</div>
         ) : (
-          <div className="card-grid">
-            {issues.length === 0 && <p className="loading-text">No issues found on this board. Create one to get started!</p>}
+          <div className="kanban-container" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '16px', paddingBottom: '20px', minHeight: '65vh', alignItems: 'start' }}>
+            {issues.length === 0 && <p className="loading-text" style={{ position: 'absolute' }}>No issues found on this board. Create one to get started!</p>}
             
-            {issues.map((issue) => (
-              <div key={issue.id} className="enterprise-card" style={{ display: 'flex', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                   
-                   <h3 style={{ marginBottom: '8px', color: '#0f172a' }}>
-                     <span style={{ color: '#94a3b8', marginRight: '6px', fontSize: '0.9em' }}>#{issue.id}</span>
-                     {issue.subject}
-                   </h3>
-                   
-                   <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                     <span style={{ fontSize: '0.8rem', color: '#64748b', background: '#f1f5f9', padding: '2px 8px', borderRadius: '12px', fontWeight: '600', whiteSpace: 'nowrap' }}>
-                       ⏱️ {issue.total_logged_hours || 0}h
-                     </span>
-                     
-                     {/* Edit & Delete Buttons hidden from Viewers */}
-                     {canEditIssues && (
-                         <>
-                             <button 
-                                onClick={() => openEditModal(issue)}
-                                style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', fontSize: '1.1rem', padding: '0' }}
-                                title="Edit Issue"
-                             >
-                               ✏️
-                             </button>
-                             <button 
-                                onClick={() => handleDeleteIssue(issue.id)}
-                                style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '1.1rem', padding: '0' }}
-                                title="Delete Issue"
-                             >
-                               🗑️
-                             </button>
-                         </>
-                     )}
-                   </div>
-                </div>
-                
-                <p style={{ marginBottom: '12px', color: '#64748b', fontSize: '0.95rem' }}>
-                  {issue.description || 'No description provided.'}
-                </p>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', background: '#f8fafc', padding: '10px', borderRadius: '8px', marginBottom: '16px', fontSize: '0.8rem', color: '#64748b' }}>
-                  <div><strong style={{ color: '#475569' }}>Creator:</strong> {issue.creator}</div>
-                  <div><strong style={{ color: '#475569' }}>Assignee:</strong> {getAssigneeName(issue.assignee_id)}</div>
-                  <div><strong style={{ color: '#475569' }}>Parent Task:</strong> {issue.parent_task_id ? `#${issue.parent_task_id}` : 'None'}</div>
-                  <div><strong style={{ color: '#475569' }}>Due Date:</strong> {formatDate(issue.due_date)}</div>
-                  <div><strong style={{ color: '#475569' }}>Created:</strong> {formatDate(issue.created_on)}</div>
-                  <div><strong style={{ color: '#475569' }}>Updated:</strong> {formatDate(issue.updated_on || issue.created_on)}</div>
-                </div>
-                
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', borderTop: '1px solid #e2e8f0', paddingTop: '12px', marginTop: 'auto', gap: '8px' }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-                    <span className="issue-badge tracker-badge" style={{ margin: 0 }}>{issue.tracker}</span>
-                    
-                    {/* Interactive Dropdown for Members/Admins, Plain Text for Viewers */}
-                    {canEditIssues ? (
-                        <select 
-                          className="issue-badge status-badge"
-                          style={{ cursor: 'pointer', outline: 'none', appearance: 'auto', margin: 0, paddingRight: '16px', border: 'none' }}
-                          value={getStatusId(issue.status)}
-                          onChange={(e) => handleStatusChange(issue.id, e.target.value)}
-                        >
-                          <option value="1">New</option>
-                          <option value="2">In Progress</option>
-                          <option value="3">In Review</option>
-                          <option value="4">Completed</option>
-                        </select>
-                    ) : (
-                        <span className="issue-badge status-badge" style={{ margin: 0 }}>
-                            {issue.status}
-                        </span>
-                    )}
-
-                    <span className={`issue-badge priority-${issue.priority.toLowerCase()}`} style={{ margin: 0 }}>
-                      {issue.priority}
+            {/* Map through the 4 Kanban Columns */}
+            {kanbanColumns.map(column => {
+              const columnIssues = issues.filter(issue => getStatusId(issue.status) === column.id);
+              
+              return (
+                <div 
+                  key={column.id} 
+                  className="kanban-column"
+                  onDragOver={handleDragOver}
+                  onDrop={(e) => handleDrop(e, column.id)}
+                  style={{ 
+                    background: '#f8fafc', 
+                    borderRadius: '12px', 
+                    padding: '16px', 
+                    display: 'flex', 
+                    flexDirection: 'column', 
+                    gap: '16px',
+                    borderTop: `4px solid ${column.borderColor}`,
+                    minHeight: '150px' 
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px' }}>
+                    <h3 style={{ color: '#0f172a', margin: 0, fontSize: '1.1rem' }}>{column.title}</h3>
+                    <span style={{ background: column.color, color: '#0f172a', padding: '2px 10px', borderRadius: '12px', fontSize: '0.85rem', fontWeight: 'bold' }}>
+                      {columnIssues.length}
                     </span>
                   </div>
-                  
-                  {/* Viewers cannot log time */}
-                  {canEditIssues && (
-                      <button 
-                        onClick={() => openTimeModal(issue.id)}
-                        style={{ background: 'none', border: 'none', color: '#0ea5e9', fontSize: '0.9rem', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap', paddingBottom: '2px' }}
-                        onMouseOver={(e) => e.target.style.textDecoration = 'underline'}
-                        onMouseOut={(e) => e.target.style.textDecoration = 'none'}
-                      >
-                        + Log Time
-                      </button>
-                  )}
+
+                  {columnIssues.map((issue) => (
+                    <div 
+                      key={issue.id} 
+                      className="enterprise-card kanban-card" 
+                      draggable={canEditIssues}
+                      onDragStart={(e) => handleDragStart(e, issue.id)}
+                      style={{ 
+                        display: 'flex', 
+                        flexDirection: 'column', 
+                        cursor: canEditIssues ? 'grab' : 'default',
+                        margin: 0, 
+                        boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        <h4 style={{ margin: '0 0 8px 0', color: '#0f172a', fontSize: '0.95rem', lineHeight: '1.4' }}>
+                          <span style={{ color: '#94a3b8', marginRight: '6px', fontSize: '0.9em' }}>#{issue.id}</span>
+                          {issue.subject}
+                        </h4>
+                      </div>
+                      
+                      <p style={{ margin: '0 0 12px 0', color: '#64748b', fontSize: '0.85rem', display: '-webkit-box', WebkitLineClamp: '2', WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        {issue.description || 'No description provided.'}
+                      </p>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', background: '#f1f5f9', padding: '8px', borderRadius: '6px', marginBottom: '12px', fontSize: '0.75rem', color: '#475569' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <span><strong>Assignee:</strong> {getAssigneeName(issue.assignee_id)}</span>
+                          <span>⏱️ {issue.total_logged_hours || 0}h</span>
+                        </div>
+                        {issue.due_date && (
+                          <div><strong>Due:</strong> {formatDate(issue.due_date)}</div>
+                        )}
+                      </div>
+                      
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #e2e8f0', paddingTop: '10px', marginTop: 'auto' }}>
+                        <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                          <span className="issue-badge tracker-badge" style={{ margin: 0, fontSize: '0.7rem', padding: '2px 6px' }}>{issue.tracker}</span>
+                          <span className={`issue-badge priority-${issue.priority.toLowerCase()}`} style={{ margin: 0, fontSize: '0.7rem', padding: '2px 6px' }}>
+                            {issue.priority}
+                          </span>
+                        </div>
+
+                        {canEditIssues && (
+                          <div style={{ display: 'flex', gap: '8px' }}>
+                            <button onClick={() => openEditModal(issue)} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', fontSize: '0.9rem', padding: 0 }} title="Edit Issue">✏️</button>
+                            <button onClick={() => openTimeModal(issue.id)} style={{ background: 'none', border: 'none', color: '#0ea5e9', cursor: 'pointer', fontSize: '0.9rem', padding: 0 }} title="Log Time">⏱️</button>
+                            <button onClick={() => handleDeleteIssue(issue.id)} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '0.9rem', padding: 0 }} title="Delete Issue">🗑️</button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
